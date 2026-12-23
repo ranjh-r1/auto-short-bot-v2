@@ -1,0 +1,19 @@
+{
+  "niche": "Indian History, Lost Places & Folklore Mysteries",
+  "art_style": "dark cinematic historical digital painting, dramatic warm rim lighting, moody atmosphere, main subject centered, no text, no watermark",
+  "script_models": ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"],
+  "openrouter_model": "openrouter/free",
+  "fact_review": true,
+  "voice_order": ["edge", "gemini"],
+  "edge_voice": "hi-IN-MadhurNeural",
+  "edge_rate": "+10%",
+  "edge_pitch": "+2Hz",
+  "gemini_tts_model": "gemini-3.8-flash-tts",
+  "gemini_voice": "Charon",
+  "gemini_style": "gripping Hindi documentary storyteller, curious and suspenseful, brisk pace",
+  "scene_pause": 0.15,
+  "music_volume": 0.11,
+  "privacy": "private",
+  "category_id": "27",
+  "contains_synthetic_media": false
+}
