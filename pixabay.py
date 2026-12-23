@@ -10,7 +10,8 @@ FALLBACKS = ["ancient ruins", "dark clouds", "candle light"]
 def candidates(query, key, used):
     r = requests.get(API, timeout=30, params={"key": key, "q": query[:90],
                                               "per_page": 50, "safesearch": "true"})
-    r.raise_for_status()
+    if r.status_code != 200:   # body me key nahi hoti, URL print mat karo
+        raise RuntimeError(f"HTTP {r.status_code}: {r.text[:150]}")
     found = []
     for hit in r.json().get("hits", []):
         if hit["id"] in used or hit.get("duration", 0) < 4:
@@ -41,5 +42,5 @@ def fetch_clip(query, path, used):
                 return True
         except Exception as e:
             # never print the URL: it contains the API key
-            print(f"  pixabay '{q}' fail: {type(e).__name__}")
+            print(f"  pixabay '{q}' fail: {e if isinstance(e, RuntimeError) else type(e).__name__}")
     return False
