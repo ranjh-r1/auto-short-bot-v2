@@ -2,10 +2,26 @@
 import json
 import os
 import subprocess
+import sys
 import time
+import unicodedata
 from pathlib import Path
 
 import requests
+
+# Hindi text print karte waqt crash na ho
+for _stream in (sys.stdout, sys.stderr):
+    _stream.reconfigure(encoding="utf-8", errors="replace")
+
+# keys se space aur chhupe characters hatao
+for _name in ("GEMINI_API_KEY", "PIXABAY_API_KEY", "CF_ACCOUNT_ID", "CF_API_TOKEN",
+              "OPENROUTER_API_KEY", "YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_REFRESH_TOKEN"):
+    if _name in os.environ:
+        _value = "".join(c for c in os.environ[_name]
+                         if unicodedata.category(c) != "Cf" and not c.isspace())
+        if not _value.isascii():
+            sys.exit(f"{_name} me galat character hai. Secret dobara paste karo.")
+        os.environ[_name] = _value
 
 ROOT = Path(__file__).resolve().parent
 BUILD = ROOT / "build"
