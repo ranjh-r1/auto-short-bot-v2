@@ -1,0 +1,57 @@
+name: Auto Short Bot
+on:
+  schedule:
+    - cron: "17 3 * * *"   # ~08:47 AM IST
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Sirf video banao, upload nahi"
+        type: boolean
+        default: true
+permissions:
+  contents: write
+concurrency:
+  group: shorts
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+      - run: pip install -r requirements.txt
+      - name: Make video
+        env:
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python main.py
+      - name: Keep video for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: short
+          path: |
+            build/final.mp4
+            build/script.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Save history
+        if: always()
+        run: |
+          git diff --quiet history.json && exit 0
+          git config user.name "bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add history.json
+          git commit -m "update history"
+          git pull --rebase
+          git push
