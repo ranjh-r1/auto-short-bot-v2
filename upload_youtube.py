@@ -1,4 +1,4 @@
-"""Resumable chunked upload using plain REST."""
+"""Resumable chunked upload using plain REST, with SEO-friendly metadata."""
 import os
 import re
 import time
@@ -8,20 +8,48 @@ import requests
 CHUNK = 4 * 1024 * 1024
 
 
-def make_title(title):
-    title = re.sub(r"(?i)#shorts", "", title).replace("<", "").replace(">", "").strip()
-    if len(title) > 92:
-        title = title[:93].rsplit(" ", 1)[0][:92]
-    return title + " #Shorts"
+def _clean(s):
+    return str(s).replace("<", "").replace(">", "")
 
 
-def clean_tags(tags):
-    out, size = [], 0
-    for t in tags:
-        t = t.replace("<", "").replace(">", "")
+def make_title(title, shorts_tag=False):
+    """Title me hashtag nahi (taaki description ke topic hashtags video ke upar dikhein)."""
+    title = re.sub(r"#\w+", "", _clean(title))
+    title = re.sub(r"\s+", " ", title).strip(" -|:·.")
+    tag = " #Shorts" if shorts_tag else ""
+    limit = 100 - len(tag)
+    if len(title) > limit:
+        title = title[:limit + 1].rsplit(" ", 1)[0][:limit]
+    return title + tag
+
+
+def build_description(meta, cfg):
+    raw = _clean(meta["description"])
+    found = [t for t in dict.fromkeys(re.findall(r"#\w+", raw))
+             if t.lower() not in ("#kids", "#shorts")]
+    body = re.sub(r"\n{3,}", "\n\n", re.sub(r"#\w+", "", raw)).strip()
+    for t in cfg.get("default_hashtags", ["#IndianHistory", "#History", "#Mystery"]):
+        if len(found) < 3 and t.lower() not in [x.lower() for x in found]:
+            found.append(t)
+    hashtags = " ".join(found[:3] + ["#Shorts"])      # pehle 3 video ke upar dikhte hain
+    parts = [body]
+    footer = _clean(cfg.get("description_footer", "")).strip()
+    if footer:
+        parts.append(footer)
+    parts.append(hashtags)
+    return "\n\n".join(parts)[:4900]
+
+
+def clean_tags(tags, base):
+    out, seen, size = [], set(), 0
+    for t in list(tags) + list(base):
+        t = _clean(t).strip("# ").strip()
+        if not t or t.lower() in seen:
+            continue
         size += len(t) + 3
         if size > 480:
             break
+        seen.add(t.lower())
         out.append(t)
     return out
 
@@ -37,9 +65,11 @@ def access_token():
 
 def upload(path, meta, cfg):
     token, size = access_token(), os.path.getsize(path)
-    body = {"snippet": {"title": make_title(meta["title"]),
-                        "description": meta["description"].replace("<", "").replace(">", "")[:4900],
-                        "tags": clean_tags(meta["tags"]), "categoryId": cfg["category_id"],
+    title = make_title(meta["title"], cfg.get("shorts_tag_in_title", False))
+    body = {"snippet": {"title": title,
+                        "description": build_description(meta, cfg),
+                        "tags": clean_tags(meta["tags"], cfg.get("base_tags", [])),
+                        "categoryId": cfg["category_id"],
                         "defaultLanguage": "hi", "defaultAudioLanguage": "hi"},
             "status": {"privacyStatus": cfg["privacy"], "selfDeclaredMadeForKids": False,
                        "containsSyntheticMedia": cfg["contains_synthetic_media"]}}
