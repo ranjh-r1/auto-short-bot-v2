@@ -10,6 +10,7 @@ from common import gemini, load_json
 UA = {"User-Agent": "auto-short-bot/2.0 (personal educational project)"}
 CLICHES = ("follow for more", "like share", "subscribe", "hello dosto", "kya aap jaante",
            "क्या आप जानते", "हेलो दोस्तो", "सब्सक्राइब", "फॉलो")
+N_SCENES = 8
 
 
 def pick_topic(history):
@@ -42,23 +43,26 @@ def wiki_facts(title):
 def build_prompt(topic, facts, style):
     source = (f"SOURCE FACTS (use only facts supported by this text):\n{facts}\n" if facts else
               "No source text: state only widely accepted facts and avoid exact numbers you are unsure of.\n")
-    return f"""You write gripping Hindi YouTube Shorts about Indian history, lost places and folklore.
+    return f"""You are a master Hindi storyteller who narrates Indian history, lost places and folklore like a campfire story. You write YouTube Shorts that people watch twice.
 TOPIC: {topic['topic']}
 ANGLE: {topic['angle']}
 {source}
 RULES:
-- Exactly 6 scenes. Total spoken narration 70-95 words. Each "voice" is 10-16 words.
-- Scene 1: a shocking or curious hook understood within 2 seconds. No greeting, no "kya aap jaante hain".
-- Scenes 2-5: fast story, each line creates the next question, with a twist or reveal near the middle.
-- Scene 6: satisfying payoff, then a natural question for comments. Never ask to like, share, follow or subscribe.
-- Clearly say when something is a legend or unproven. Never present folklore as fact.
-- "voice": natural spoken Hindi in Devanagari. Write numbers as words.
+- Exactly 8 scenes. Total spoken narration 75-95 words. Each "voice" is 8-13 words. Alternate short punchy lines with slightly longer ones.
+- Every scene has ONE concrete detail from the source (a name, year, number, place or object). No vague filler.
+- Scene 1 (hook): a shocking contradiction or impossible-sounding fact in under 10 words. No greeting, no "kya aap jaante hain".
+- Scenes 2-4: build mystery. Each scene ends with an unanswered question that the next scene answers. Use "socho" style direct address once.
+- Scene 5: the twist or reveal. It must change how the viewer sees the story.
+- Scenes 6-7: what is still visible or proven today, and the human cost or emotion.
+- Scene 8: a satisfying payoff that echoes the first line (so the video loops), then ONE direct question for comments. Never ask to like, share, follow or subscribe.
+- Clearly say when something is a legend or unproven ("kehte hain", "maana jaata hai"). Never present folklore as fact. No politics or religious comparisons.
+- "voice": natural spoken Hindi in Devanagari. Write numbers as words. Use "..." or "—" for dramatic pauses. No emojis.
 - "caption": the SAME sentence in Roman Hinglish with the SAME number of words in the same order.
-- "image_prompt": English, concrete scene, period-accurate, consistent with this style: {style}. No text in image.
+- "image_prompt": English, cinematic and concrete, period-accurate, style: {style}. No text in image. EVERY scene must show a DIFFERENT subject and camera angle (wide view, close-up detail, aerial, interior, silhouette, people, objects). Never reuse a composition.
 - "stock_keywords": 1-2 concrete English words.
-- "title": Hinglish, max 65 characters, curious but truthful.
-- "description": exactly 2 short Hinglish lines, then 3-4 hashtags. Never #kids.
-- "tags": 8-12 topic-specific tags.
+- "title": Hinglish, max 65 chars. Main place or person name in the first 3 words, then a curiosity gap. Example: "Kuldhara: Raaton-raat gaon kyun khaali hua?". No ALL CAPS, no "|".
+- "description": line 1 = one keyword-rich sentence (max 110 chars) containing the topic name; line 2 = a question teasing the story; then EXACTLY 3 hashtags (two topic-specific + #IndianHistory). Never #kids.
+- "tags": 10-12 tags mixing Hinglish and English phrases people really search (e.g. "kuldhara village history", "haunted places in india").
 Reply with only JSON:
 {{"title":"","description":"","tags":[],"scenes":[{{"voice":"","caption":"","image_prompt":"","stock_keywords":""}}]}}"""
 
@@ -79,8 +83,8 @@ def validate(d):
         if not isinstance(d.get(k), str) or not d[k].strip():
             raise ValueError(f"{k} missing")
     scenes = d.get("scenes")
-    if not isinstance(scenes, list) or len(scenes) != 6:
-        raise ValueError("Exactly 6 scenes chahiye")
+    if not isinstance(scenes, list) or len(scenes) != N_SCENES:
+        raise ValueError(f"Exactly {N_SCENES} scenes chahiye")
     for s in scenes:
         for k in ("voice", "caption", "image_prompt", "stock_keywords"):
             if not isinstance(s, dict) or not isinstance(s.get(k), str) or not s[k].strip():
@@ -89,7 +93,7 @@ def validate(d):
             raise ValueError("voice Devanagari me nahi hai")
     words = sum(len(s["voice"].split()) for s in scenes)
     if not 65 <= words <= 100:
-        raise ValueError(f"Word count {words}, 70-95 chahiye")
+        raise ValueError(f"Word count {words}, 75-95 chahiye")
     spoken = " ".join(s["voice"] + " " + s["caption"] for s in scenes).lower()
     bad = [c for c in CLICHES if c in spoken]
     if bad:
@@ -99,13 +103,21 @@ def validate(d):
     if not isinstance(d.get("tags"), list):
         d["tags"] = []
     d["tags"] = [str(t).strip("# ") for t in d["tags"] if str(t).strip("# ")][:12]
-    d["description"] = re.sub(r"(?i)#kids\b", "", d["description"]).strip()
+
+    prompts = [s["image_prompt"].lower().strip() for s in scenes]
+    if len(set(prompts)) < N_SCENES:
+        raise ValueError("image_prompt repeat ho rahe hain")
+    found = re.findall(r"#\w+", d["description"])
+    body = re.sub(r"#\w+", "", d["description"]).strip()
+    found = [t for t in dict.fromkeys(found) if t.lower() not in ("#kids", "#shorts")][:3]
+    d["description"] = body + "\n\n" + " ".join(found)
     return d
 
 
 def ask_gemini(model, prompt):
     data = gemini(model, {"contents": [{"parts": [{"text": prompt}]}],
-                          "generationConfig": {"responseMimeType": "application/json"}})
+                          "generationConfig": {"responseMimeType": "application/json",
+                                               "temperature": 0.9}})
     parts = (data.get("candidates") or [{}])[0].get("content", {}).get("parts", [])
     return "".join(p.get("text", "") for p in parts if not p.get("thought"))
 
