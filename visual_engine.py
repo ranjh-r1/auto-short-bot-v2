@@ -12,9 +12,9 @@ from common import BUILD, H, W, ffmpeg
 
 MODEL = "@cf/black-forest-labs/flux-1-schnell"
 USED_FILE = "stock_used.json"
-SHOTS = ["wide establishing shot", "extreme close-up of a detail", "aerial view from above",
-         "low angle dramatic view", "interior view", "silhouette at dusk",
-         "over-the-shoulder view of a lone traveller", "foggy distant view"]
+SHOTS = ["funny close-up reaction shot", "wide shot of the scene", "view from above",
+         "side view, mid-action", "low angle, dramatic pose", "over-the-shoulder view",
+         "surprised face close-up", "cheerful medium shot"]
 
 
 def ahash(path):
@@ -90,7 +90,7 @@ def get_visuals(scenes, cfg, timings):
     for i, (sc, t) in enumerate(zip(scenes, timings)):
         image = BUILD / f"img{i}.jpg"
         video = BUILD / f"stock{i}.mp4"
-        prompt = f"{SHOTS[i % len(SHOTS)]}, {sc['image_prompt']}. {cfg['art_style']}"
+        prompt = f"{SHOTS[i % len(SHOTS)]}, {sc['image_prompt']}"
 
         generated = False
         for k in range(3):
