@@ -1,82 +1,82 @@
-"""Topic -> Wikipedia facts -> script -> fact review, with model failover."""
+"""Gemini khud topic sochta hai -> funny script (Professor Bholu), model failover. No Wikipedia."""
 import json
 import os
+import random
 import re
 
 import requests
 
-from common import gemini, load_json
+from common import gemini
 
-UA = {"User-Agent": "auto-short-bot/2.0 (personal educational project)"}
 CLICHES = ("follow for more", "like share", "subscribe", "hello dosto", "kya aap jaante",
-           "क्या आप जानते", "हेलो दोस्तो", "सब्सक्राइब", "फॉलो")
+           "aaj hum seekhenge", "क्या आप जानते", "हेलो दोस्तो", "सब्सक्राइब", "फॉलो",
+           "आज हम सीखेंगे")
 N_SCENES = 8
+
+CATEGORIES = [
+    "bizarre animal facts", "money and saving habits", "sleep and health habits",
+    "science myths people believe", "how everyday things work", "space and planets",
+    "human body surprises", "food facts and kitchen science", "smart study and memory tricks",
+    "internet and phone safety", "weather and nature mysteries", "ocean and bird facts",
+    "polite behaviour and life skills", "famous inventions with funny stories",
+    "tiny moral story with a twist",
+]
+FORMATS = [
+    "myth vs fact", "Bholu makes a silly mistake and learns the truth", "3 quick tips",
+    "mini quiz with the answer revealed at the end", "wait-what-really? surprising fact",
+    "Bholu explains it like a gossiping neighbour", "tiny story with a twist ending",
+]
+HUMOR = [
+    "dry sarcasm", "dramatic overreaction", "dadi-nani style taunts",
+    "Bholu talking to himself", "innocent confusion", "over-confident teacher who is wrong first",
+]
 
 
 def pick_topic(history):
-    used = {h.get("topic_id") for h in history}
-    for t in load_json("topics.json", []):
-        if t["id"] not in used:
-            return t
-    done = [h.get("title", "") for h in history][-40:]
-    return {"id": f"auto{len(history) + 1}", "wiki": "",
-            "topic": "a lesser known, well documented Indian history or lost place mystery",
-            "angle": "Choose something different from these titles: " + "; ".join(done)}
+    done = [h.get("title", "") for h in history if h.get("title")][-60:]
+    return {
+        "id": f"fun{len(history) + 1}-{random.randint(1000, 9999)}",
+        "category": random.choice(CATEGORIES),
+        "format": random.choice(FORMATS),
+        "humor": random.choice(HUMOR),
+        "done": done,
+    }
 
 
-def wiki_facts(title):
-    """Free grounding text. Empty string if unavailable."""
-    if not title:
-        return ""
-    try:
-        r = requests.get("https://en.wikipedia.org/w/api.php", headers=UA, timeout=20, params={
-            "action": "query", "format": "json", "generator": "search", "gsrsearch": title,
-            "gsrlimit": 1, "prop": "extracts", "explaintext": 1})
-        r.raise_for_status()
-        pages = r.json()["query"]["pages"]
-        return next(iter(pages.values())).get("extract", "")[:7000]
-    except Exception as e:
-        print("Wikipedia facts nahi mile:", str(e)[:100])
-        return ""
-
-
-def build_prompt(topic, facts, style):
-    source = (f"SOURCE FACTS (use only facts supported by this text):\n{facts}\n" if facts else
-              "No source text: state only widely accepted facts and avoid exact numbers you are unsure of.\n")
-    return f"""You are a master Hindi storyteller who narrates Indian history, lost places and folklore like a campfire story. You write YouTube Shorts that people watch twice.
-TOPIC: {topic['topic']}
-ANGLE: {topic['angle']}
-{source}
+def build_prompt(cfg, topic):
+    char = cfg.get("character", "a funny animal teacher")
+    avoid = "; ".join(topic["done"]) or "none yet"
+    return f"""You write YouTube Shorts for EVERYONE (teens and adults enjoy them as much as kids). Narrator: {char}. He is a funny, warm, slightly dramatic teacher. Think a witty friend, NOT a textbook, NOT baby talk, NOT a nursery rhyme.
+IDEA SEED: category = {topic['category']}; format = {topic['format']}; humor style = {topic['humor']}.
+First invent ONE specific, surprising topic inside that category. Use only well-known, solid facts you are sure about. If unsure about a number or claim, pick a different topic. No medical advice, no politics, no religion, nothing scary.
+Do NOT repeat or resemble these earlier titles: {avoid}
 RULES:
-- Exactly 8 scenes. Total spoken narration 75-95 words. Each "voice" is 8-13 words. Alternate short punchy lines with slightly longer ones.
-- Every scene has ONE concrete detail from the source (a name, year, number, place or object). No vague filler.
-- Scene 1 (hook): a shocking contradiction or impossible-sounding fact in under 10 words. No greeting, no "kya aap jaante hain".
-- Scenes 2-4: build mystery. Each scene ends with an unanswered question that the next scene answers. Use "socho" style direct address once.
-- Scene 5: the twist or reveal. It must change how the viewer sees the story.
-- Scenes 6-7: what is still visible or proven today, and the human cost or emotion.
-- Scene 8: a satisfying payoff that echoes the first line (so the video loops), then ONE direct question for comments. Never ask to like, share, follow or subscribe.
-- Clearly say when something is a legend or unproven ("kehte hain", "maana jaata hai"). Never present folklore as fact. No politics or religious comparisons.
-- "voice": natural spoken Hindi in Devanagari. Write numbers as words. Use "..." or "—" for dramatic pauses. No emojis.
+- Exactly 8 scenes. Total spoken narration 75-95 words. Each "voice" is 8-13 words. Short punchy lines mixed with slightly longer ones.
+- Scene 1 (hook): a funny or unbelievable line in under 10 words that makes people stay. No greeting, no "kya aap jaante hain", no "aaj hum seekhenge".
+- Scenes 2-6: ONE joke or surprise every scene, real fact hidden inside the joke. Talk like a friend ("arre", "sach me?", "suno"). No lecture tone, no textbook phrases.
+- Scene 7: the most useful or most surprising takeaway, in one simple line.
+- Scene 8: a punchline that echoes scene 1 (so the video loops), then ONE fun question for comments. Never ask to like, share, follow or subscribe.
+- "voice": natural spoken Hindi in Devanagari. Numbers as words. Use "..." or "—" for comic pauses. No emojis.
 - "caption": the SAME sentence in Roman Hinglish with the SAME number of words in the same order.
-- "image_prompt": English, cinematic and concrete, period-accurate, style: {style}. No text in image. EVERY scene must show a DIFFERENT subject and camera angle (wide view, close-up detail, aerial, interior, silhouette, people, objects). Never reuse a composition.
+- "image_prompt": English. Describe {char} in the scene. Funny expressions, a DIFFERENT action and camera angle each scene (close-up, wide, reaction shot, from above, side view). Style: {cfg['art_style']}. No text in image.
 - "stock_keywords": 1-2 concrete English words.
-- "title": Hinglish, max 65 chars. Main place or person name in the first 3 words, then a curiosity gap. Example: "Kuldhara: Raaton-raat gaon kyun khaali hua?". No ALL CAPS, no "|".
-- "description": line 1 = one keyword-rich sentence (max 110 chars) containing the topic name; line 2 = a question teasing the story; then EXACTLY 3 hashtags (two topic-specific + #IndianHistory). Never #kids.
-- "tags": 10-12 tags mixing Hinglish and English phrases people really search (e.g. "kuldhara village history", "haunted places in india").
+- "title": Hinglish, max 65 chars, curiosity or funny, topic keyword in first 3 words. Example: "Billi paani se darti kyun hai? Bholu ka jawab". No ALL CAPS, no "|".
+- "description": line 1 = one keyword-rich sentence (max 110 chars) with the topic keyword; line 2 = a teasing question; then EXACTLY 3 hashtags related to the topic. Never #kids.
+- "tags": 10-12 tags mixing Hinglish and English phrases people really search.
 Reply with only JSON:
 {{"title":"","description":"","tags":[],"scenes":[{{"voice":"","caption":"","image_prompt":"","stock_keywords":""}}]}}"""
 
 
-def parse(text):
+def parse(text, cfg):
     if not text:
         raise ValueError("Model ne khali response diya")
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end < start:
         raise ValueError("JSON nahi mila")
-    return validate(json.loads(text[start:end + 1]))
+    return validate(json.loads(text[start:end + 1]), cfg)
 
 
-def validate(d):
+def validate(d, cfg):
     if not isinstance(d, dict):
         raise ValueError("JSON object chahiye")
     for k in ("title", "description"):
@@ -104,9 +104,16 @@ def validate(d):
         d["tags"] = []
     d["tags"] = [str(t).strip("# ") for t in d["tags"] if str(t).strip("# ")][:12]
 
+    char = cfg.get("character", "")
+    key = char.split(",")[0].split()[-1].lower() if char else ""
+    if key:   # character har scene me same dikhe
+        for s in scenes:
+            if key not in s["image_prompt"].lower():
+                s["image_prompt"] = f"{char}, " + s["image_prompt"]
     prompts = [s["image_prompt"].lower().strip() for s in scenes]
     if len(set(prompts)) < N_SCENES:
         raise ValueError("image_prompt repeat ho rahe hain")
+
     found = re.findall(r"#\w+", d["description"])
     body = re.sub(r"#\w+", "", d["description"]).strip()
     found = [t for t in dict.fromkeys(found) if t.lower() not in ("#kids", "#shorts")][:3]
@@ -117,7 +124,7 @@ def validate(d):
 def ask_gemini(model, prompt):
     data = gemini(model, {"contents": [{"parts": [{"text": prompt}]}],
                           "generationConfig": {"responseMimeType": "application/json",
-                                               "temperature": 0.9}})
+                                               "temperature": 1.0}})
     parts = (data.get("candidates") or [{}])[0].get("content", {}).get("parts", [])
     return "".join(p.get("text", "") for p in parts if not p.get("thought"))
 
@@ -139,7 +146,7 @@ def ask_any(cfg, prompt):
         for attempt in (1, 2):
             try:
                 print(f"Script: {model} (try {attempt})")
-                return parse(fn(model, prompt))
+                return parse(fn(model, prompt), cfg)
             except ValueError as e:   # bad output: retry same model once
                 errors.append(f"{model}: {e}")
                 print("  reject:", e)
@@ -152,17 +159,7 @@ def ask_any(cfg, prompt):
 
 def generate(cfg, history):
     topic = pick_topic(history)
-    print("Topic:", topic["topic"])
-    facts = wiki_facts(topic.get("wiki"))
-    draft = ask_any(cfg, build_prompt(topic, facts, cfg["art_style"]))
-    if cfg.get("fact_review") and facts:
-        review = (build_prompt(topic, facts, cfg["art_style"])
-                  + "\n\nYou are now the strict editor. Fix every claim the source does not support, "
-                    "weaken nothing that is true, make the hook stronger, keep all rules. "
-                    "Return the full corrected JSON.\nDRAFT:\n" + json.dumps(draft, ensure_ascii=False))
-        try:
-            draft = ask_any(cfg, review)
-        except Exception as e:
-            print("Fact review skip hua:", str(e)[:150])
+    print("Seed:", topic["category"], "|", topic["format"], "|", topic["humor"])
+    draft = ask_any(cfg, build_prompt(cfg, topic))
     draft["topic_id"] = topic["id"]
     return draft
